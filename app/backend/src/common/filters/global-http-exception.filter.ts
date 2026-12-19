@@ -105,7 +105,8 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
 
       if (typeof res === "string") {
         message = res;
-        code = this.getCodeForStatus(status);
+        const explicitCode = (exception as HttpException & { horizonCode?: string }).horizonCode;
+        code = explicitCode || this.getCodeForStatus(status);
       } else if (typeof res === "object" && res !== null) {
         // ✅ VALIDATION ERRORS
         if ("fields" in res) {
@@ -124,7 +125,8 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
         // ✅ BUSINESS ERRORS
         const business = res as BusinessExceptionPayload;
 
-        code = business.code ?? this.getCodeForStatus(status);
+        const explicitCode = (exception as HttpException & { horizonCode?: string }).horizonCode;
+        code = explicitCode || business.code || this.getCodeForStatus(status);
         message = business.message ?? exception.message;
 
         if (business.field) {

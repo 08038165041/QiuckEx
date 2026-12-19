@@ -70,4 +70,9 @@ export const ErrorCatalog: Record<string, ErrorCatalogEntry> = {
     status: HttpStatus.GATEWAY_TIMEOUT,
     meaning: "The server, while acting as a gateway or proxy, did not get a response in time from the upstream server that it needed in order to complete the request.",
   },
+  HORIZON_UNAVAILABLE: {
+    code: "HORIZON_UNAVAILABLE",
+    status: HttpStatus.SERVICE_UNAVAILABLE,
+    meaning: "Stellar Horizon is rate limiting or unavailable; the request was rejected fail-fast.",
+  },
 };

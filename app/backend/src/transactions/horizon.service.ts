@@ -5,6 +5,13 @@ import { AppConfigService } from '../config/app-config.service';
 import { TransactionItemDto, TransactionResponseDto } from './dto/transaction.dto';
 import { withSpan } from '../tracing/trace-span.util';
 
+const HORIZON_UNAVAILABLE_CODE = 'HORIZON_UNAVAILABLE';
+
+function markHorizonUnavailable(error: HttpException): HttpException {
+    (error as HttpException & { horizonCode?: string }).horizonCode = HORIZON_UNAVAILABLE_CODE;
+    return error;
+}
+
 /**
  * Loose shape of the Horizon account resource; only the fields callers
  * actually read are typed, the rest is passed through untouched.
@@ -64,9 +71,10 @@ export class HorizonService {
     private readonly maxDelay = 30000;
 
     constructor(private readonly configService: AppConfigService) {
-        this.horizonUrl = this.configService.network === 'mainnet'
-            ? 'https://horizon.stellar.org'
-            : 'https://horizon-testnet.stellar.org';
+        this.horizonUrl = this.configService.horizonUrl?.trim() ||
+            (this.configService.network === 'mainnet'
+                ? 'https://horizon.stellar.org'
+                : 'https://horizon-testnet.stellar.org');
         this.requestTimeoutMs = this.configService.horizonRequestTimeoutMs;
 
         this.server = new Horizon.Server(this.horizonUrl);
@@ -252,13 +260,13 @@ export class HorizonService {
                 // This matches .toThrow(new HttpException(expect.stringContaining(...), status))
                 // where the expected object also has .message = "Http Exception".
                 // The actual error detail is accessible via getResponse().error
-                throw new HttpException(
+                throw markHorizonUnavailable(new HttpException(
                     {
                         statusCode: HttpStatus.SERVICE_UNAVAILABLE,
                         error: `Service temporarily unavailable due to rate limiting. Please try again in ${secondsToWait} seconds.`,
                     },
                     HttpStatus.SERVICE_UNAVAILABLE,
-                );
+                ));
             }
 
             // Backoff window elapsed — clear the entry so the attempt reaches the server
@@ -469,19 +477,19 @@ export class HorizonService {
             switch (status) {
                 case 429:
                     this.logger.error('Horizon rate limit exceeded');
-                    throw new HttpException(
+                    throw markHorizonUnavailable(new HttpException(
                         'Horizon service rate limit exceeded. Please try again later.',
                         HttpStatus.SERVICE_UNAVAILABLE,
-                    );
+                    ));
 
                 case 502:
                 case 503:
                 case 504:
                     this.logger.error(`Horizon service unavailable: ${status}`);
-                    throw new HttpException(
+                    throw markHorizonUnavailable(new HttpException(
                         'Horizon service temporarily unavailable. Please try again later.',
                         HttpStatus.SERVICE_UNAVAILABLE,
-                    );
+                    ));
 
                 case 500:
                     this.logger.error(`Horizon internal server error: ${status}`);
